@@ -1,0 +1,33 @@
+name: E2E upgrade test
+on:
+  push:
+    branches: [e2e-test]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade:
+    name: upgrade (${{ matrix.store }} ${{ matrix.attempt }})
+    runs-on: windows-2022
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [certstore, none]
+        attempt: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Get the agent built from openssl-3.5-windows
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $id = gh run list -R $env:GITHUB_REPOSITORY -w windows-build.yml -b openssl-3.5-windows -s success -L 1 --json databaseId --jq '.[0].databaseId'
+          gh run download $id -R $env:GITHUB_REPOSITORY -n meshagent-windows-x64 -D agent
+          Get-ChildItem agent -Recurse | Get-FileHash
+      - shell: pwsh
+        run: Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`r`n127.0.0.1 mesh.e2e.test"
+      - run: node test/e2e/upgrade.js agent/MeshService64.exe ${{ matrix.store }}
